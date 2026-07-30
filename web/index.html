@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Telematics GPS Tracker - Live Fleet Monitor</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    
+    <!-- MQTT Over WebSockets Client Library -->
+    <script src="https://unpkg.com/mqtt@5.3.0/dist/mqtt.min.js"></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom Stylesheet -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Top Navigation Header -->
+    <header class="app-header">
+        <div class="brand">
+            <div class="logo-icon">
+                <i class="fa-solid fa-satellite-dish"></i>
+            </div>
+            <div class="brand-text">
+                <h1>AJIPUTRA<span>-TECH</span></h1>
+                <p>Smart Telematics GPS Tracker System</p>
+            </div>
+        </div>
+
+        <div class="header-controls">
+            <!-- Multi Device Selector -->
+            <div class="control-group">
+                <label><i class="fa-solid fa-microchip"></i> Pilih Device:</label>
+                <select id="deviceSelect" class="custom-select">
+                    <option value="AJIPUTRA_TRACKER_01" data-type="motorcycle">🏍️ Device Live: AJIPUTRA_TRACKER_01 (ESP32 Hardware)</option>
+                    <option value="ESP32_TRACKER_02" data-type="car">🚗 Mobil Innova Zenix (Demo Simulator)</option>
+                    <option value="ESP32_TRACKER_03" data-type="truck">🚚 Truk Expedisi (Demo Simulator)</option>
+                </select>
+            </div>
+
+            <!-- Vehicle Type Selector -->
+            <div class="control-group">
+                <label><i class="fa-solid fa-icons"></i> Ikon Kendaraan:</label>
+                <div class="type-picker" id="vehicleTypePicker">
+                    <button class="type-btn active" data-type="motorcycle" title="Motorcycle">
+                        <i class="fa-solid fa-motorcycle"></i> Motor
+                    </button>
+                    <button class="type-btn" data-type="car" title="Car">
+                        <i class="fa-solid fa-car"></i> Mobil
+                    </button>
+                    <button class="type-btn" data-type="truck" title="Truck">
+                        <i class="fa-solid fa-truck-monster"></i> Truk
+                    </button>
+                </div>
+            </div>
+
+            <!-- System Live Status Badge -->
+            <div class="status-badge online" id="sysStatusBadge">
+                <span class="pulse-dot"></span>
+                <span id="sysStatusText">LIVE ONLINE</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container Layout -->
+    <main class="main-container">
+        <!-- Leaflet Map Container -->
+        <div id="map" class="map-viewport"></div>
+
+        <!-- Telemetry Sidebar Floating Glass Panel -->
+        <aside class="telemetry-panel">
+            <div class="panel-header">
+                <h2><i class="fa-solid fa-gauge-high"></i> Telemetri Realtime</h2>
+                <span class="device-tag" id="activeDeviceTag">ESP32_TRACKER_01</span>
+            </div>
+
+            <!-- Speedometer Card -->
+            <div class="telemetry-card speed-card">
+                <div class="speed-gauge">
+                    <div class="speed-value" id="speedDisplay">0.0</div>
+                    <div class="speed-unit">KM/H</div>
+                </div>
+                <div class="speed-bar-container">
+                    <div class="speed-bar-fill" id="speedBarFill" style="width: 0%;"></div>
+                </div>
+                <div class="speed-sub">
+                    <span><i class="fa-solid fa-compass"></i> Heading: <strong id="headingDisplay">0° (N)</strong></span>
+                    <span><i class="fa-solid fa-mountain"></i> Alt: <strong id="altitudeDisplay">0 m</strong></span>
+                </div>
+            </div>
+
+            <!-- GPS Fix & Satellite Card -->
+            <div class="telemetry-grid">
+                <div class="telemetry-card card-mini">
+                    <div class="card-icon sat-icon"><i class="fa-solid fa-satellite"></i></div>
+                    <div class="card-info">
+                        <span class="card-label">Satelit</span>
+                        <h3 id="satellitesDisplay">0</h3>
+                        <small id="hdopDisplay">HDOP: --</small>
+                    </div>
+                </div>
+
+                <div class="telemetry-card card-mini">
+                    <div class="card-icon battery-icon"><i class="fa-solid fa-battery-full"></i></div>
+                    <div class="card-info">
+                        <span class="card-label">Baterai</span>
+                        <h3 id="batteryPercentDisplay">100%</h3>
+                        <small id="batteryVoltDisplay">4.18 V</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Coordinates Card -->
+            <div class="telemetry-card location-card">
+                <div class="card-header-sm">
+                    <i class="fa-solid fa-location-dot"></i> Koordinat Presisi (Kalman Filtered)
+                </div>
+                <div class="coord-values">
+                    <div class="coord-box">
+                        <span>LATITUDE</span>
+                        <strong id="latDisplay">-6.208800</strong>
+                    </div>
+                    <div class="coord-box">
+                        <span>LONGITUDE</span>
+                        <strong id="lngDisplay">106.845600</strong>
+                    </div>
+                </div>
+                <div class="last-update">
+                    <i class="fa-regular fa-clock"></i> Timestamp: <span id="timestampDisplay">--:--:--</span>
+                </div>
+            </div>
+
+            <!-- Trip Analytics & Distance -->
+            <div class="telemetry-card trip-card">
+                <div class="card-header-sm">
+                    <i class="fa-solid fa-route"></i> Ringkasan Perjalanan
+                </div>
+                <div class="trip-stats">
+                    <div class="stat-item">
+                        <span>Total Jarak</span>
+                        <h4 id="tripDistanceDisplay">0.00 km</h4>
+                    </div>
+                    <div class="stat-item">
+                        <span>Kecepatan Maks</span>
+                        <h4 id="tripMaxSpeedDisplay">0.0 km/h</h4>
+                    </div>
+            <!-- Developer Watermark -->
+            <div class="developer-watermark">
+                <i class="fa-solid fa-shield-halved"></i> Powered by <strong>Ajiputra-tech</strong>
+            </div>
+        </aside>
+
+        <!-- Floating Map Control Buttons -->
+        <div class="map-controls">
+            <button class="map-btn active" id="btnFollowVehicle" title="Kunci Kamera ke Kendaraan">
+                <i class="fa-solid fa-crosshairs"></i>
+            </button>
+            <button class="map-btn" id="btnToggleTrail" title="Tampilkan/Sembunyikan Jalur Rute">
+                <i class="fa-solid fa-route"></i>
+            </button>
+            <div class="map-layer-picker">
+                <button class="map-btn" id="btnTileLayer" title="Ubah Layer Peta">
+                    <i class="fa-solid fa-layer-group"></i>
+                </button>
+                <div class="layer-dropdown" id="layerDropdown">
+                    <button data-tile="dark" class="active">CartoDB Dark</button>
+                    <button data-tile="osm">OpenStreetMap</button>
+                    <button data-tile="satellite">Satellite View</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Realtime Driving Simulator Bar -->
+        <div class="simulator-bar">
+            <div class="sim-info">
+                <i class="fa-solid fa-gamepad"></i>
+                <div>
+                    <strong>Engine Simulator Pergerakan Realtime</strong>
+                    <p>Uji animasi pergerakan mulus (smooth lerp + bearing rotation) tanpa hardware fisik</p>
+                </div>
+            </div>
+            <div class="sim-actions">
+                <button class="sim-btn start" id="btnSimToggle">
+                    <i class="fa-solid fa-play"></i> Mulai Simulasi Melaju
+                </button>
+                <button class="sim-btn reset" id="btnSimReset">
+                    <i class="fa-solid fa-rotate-left"></i> Reset Rute
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- JavaScript App Logic -->
+    <script src="app.js"></script>
+</body>
+</html>
